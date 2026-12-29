@@ -433,37 +433,34 @@ function showQuestion() {
 
 } else if (modality === "video") {
 
-    const iframe = document.createElement("iframe");
+    const video = document.createElement("video");
 
-    iframe.src = stimulus.video;
-    iframe.width = "100%";
-    iframe.height = "300";
-    iframe.style.border = "none";
-    iframe.style.borderRadius = "10px";
-    iframe.title = "Political Speech";
-    iframe.allowFullscreen = true;
+    video.src = stimulus.video;
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = "metadata";
 
-    iframe.allow =
-        "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-
-    $("media").appendChild(iframe);
+    $("media").appendChild(video);
 
     $("nextButton").disabled = true;
 
-    const confirmation = document.createElement("p");
+    video.addEventListener("ended", () => {
+        $("nextButton").disabled = false;
+    });
 
-    confirmation.innerHTML = `
-        <label>
-            <input type="checkbox" id="watchedVideo">
-            I have watched the complete video.
-        </label>
-    `;
+    video.addEventListener("error", () => {
+        errorMessage(
+            "Video could not load. Notify the presenter."
+        );
+    });
 
-    $("media").appendChild(confirmation);
+    const instruction = document.createElement("small");
 
-    $("watchedVideo").onchange = function () {
-        $("nextButton").disabled = !this.checked;
-    };
+    instruction.textContent =
+        "Watch the complete recording before continuing.";
+
+    $("media").appendChild(instruction);
+  
 
 } else if (modality === "audio") {
 
