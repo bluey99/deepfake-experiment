@@ -424,48 +424,76 @@ function showQuestion() {
 
     if (modality === "text") {
 
-        const paragraph =
-            document.createElement("p");
+    const paragraph = document.createElement("p");
 
-        paragraph.className = "transcript";
-        paragraph.textContent = stimulus.transcript;
+    paragraph.className = "transcript";
+    paragraph.textContent = stimulus.transcript;
 
-        $("media").appendChild(paragraph);
+    $("media").appendChild(paragraph);
 
-    } else {
+} else if (modality === "video") {
 
-        const media = document.createElement(
-            modality === "audio" ? "audio" : "video"
+    const iframe = document.createElement("iframe");
+
+    iframe.src = stimulus.video;
+    iframe.width = "100%";
+    iframe.height = "300";
+    iframe.style.border = "none";
+    iframe.style.borderRadius = "10px";
+    iframe.title = "Political Speech";
+    iframe.allowFullscreen = true;
+
+    iframe.allow =
+        "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+
+    $("media").appendChild(iframe);
+
+    $("nextButton").disabled = true;
+
+    const confirmation = document.createElement("p");
+
+    confirmation.innerHTML = `
+        <label>
+            <input type="checkbox" id="watchedVideo">
+            I have watched the complete video.
+        </label>
+    `;
+
+    $("media").appendChild(confirmation);
+
+    $("watchedVideo").onchange = function () {
+        $("nextButton").disabled = !this.checked;
+    };
+
+} else if (modality === "audio") {
+
+    const audio = document.createElement("audio");
+
+    audio.controls = true;
+    audio.preload = "metadata";
+    audio.src = stimulus.audio;
+
+    $("media").appendChild(audio);
+
+    $("nextButton").disabled = true;
+
+    audio.addEventListener("ended", () => {
+        $("nextButton").disabled = false;
+    });
+
+    audio.addEventListener("error", () => {
+        errorMessage(
+            "Audio could not load. Notify the presenter."
         );
+    });
 
-        media.controls = true;
-        media.playsInline = true;
-        media.preload = "metadata";
-        media.src = stimulus[modality];
+    const instruction = document.createElement("small");
 
-        $("media").appendChild(media);
+    instruction.textContent =
+        "Listen to the complete recording before continuing.";
 
-        $("nextButton").disabled = true;
-
-        media.addEventListener("ended", () => {
-            $("nextButton").disabled = false;
-        });
-
-        media.addEventListener("error", () => {
-            errorMessage(
-                "Media could not load. Notify the presenter."
-            );
-        });
-
-        const instruction =
-            document.createElement("small");
-
-        instruction.textContent =
-            "Play the complete recording before continuing.";
-
-        $("media").appendChild(instruction);
-    }
-
+    $("media").appendChild(instruction);
+}
     $("questionForm").onsubmit = async event => {
 
         event.preventDefault();
