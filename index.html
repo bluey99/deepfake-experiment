@@ -21,6 +21,13 @@
 
     </main>
 
-    <script type="module" src="app.js"></script>
+    <script type="module">
+    import("./app.js").catch(error => {
+        document.getElementById("app").textContent =
+            "Application error: " + error.message;
+
+        console.error(error);
+    });
+</script>
 </body>
 </html>
