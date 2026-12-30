@@ -994,29 +994,125 @@ function calculateResults() {
         participants.length * 6;
 
     if (!validKey(answerKey)) {
-
         $("results").textContent =
             "Configure the private answer key first.";
-
         return;
     }
 
-    const stats = {};
+    const createStats = () => ({
+        total: 0,
+        correct: 0,
+        confidence: 0,
 
-    for (const modality of modalities) {
+        tp: 0,
+        tn: 0,
+        fp: 0,
+        fn: 0,
 
-        stats[modality] = {
+        correctConfidence: 0,
+        incorrectConfidence: 0,
+
+        highConfidenceTotal: 0,
+        highConfidenceErrors: 0
+    });
+
+    const stats = {
+        text: createStats(),
+        audio: createStats(),
+        video: createStats()
+    };
+
+    const overall = createStats();
+
+    const speechStats = Object.fromEntries(
+        ids.map(id => [id, createStats()])
+    );
+
+    const confidenceStats = {};
+
+    for (let i = 1; i <= 5; i++) {
+        confidenceStats[i] = {
             total: 0,
-            correct: 0,
-            confidence: 0
+            correct: 0
         };
     }
 
     const groupCounts = [0, 0, 0];
 
+    const comparison = {
+        videoBetter: 0,
+        textBetter: 0,
+        equal: 0
+    };
+
+    function percentage(numerator, denominator) {
+
+        return denominator
+            ? (numerator / denominator * 100)
+                .toFixed(1) + "%"
+            : "—";
+    }
+
+    function average(sum, count) {
+
+        return count
+            ? (sum / count).toFixed(2)
+            : "—";
+    }
+
+    function update(stat, answer, truth) {
+
+        const correct = answer.judgment === truth;
+
+        stat.total++;
+        stat.confidence += answer.confidence;
+
+        if (correct) {
+            stat.correct++;
+            stat.correctConfidence += answer.confidence;
+        } else {
+            stat.incorrectConfidence += answer.confidence;
+        }
+
+        if (truth === "fake" &&
+            answer.judgment === "fake") {
+            stat.tp++;
+        }
+
+        if (truth === "real" &&
+            answer.judgment === "real") {
+            stat.tn++;
+        }
+
+        if (truth === "real" &&
+            answer.judgment === "fake") {
+            stat.fp++;
+        }
+
+        if (truth === "fake" &&
+            answer.judgment === "real") {
+            stat.fn++;
+        }
+
+        if (answer.confidence >= 4) {
+
+            stat.highConfidenceTotal++;
+
+            if (!correct) {
+                stat.highConfidenceErrors++;
+            }
+        }
+    }
+
     participants.forEach(participant => {
 
         groupCounts[participant.group]++;
+
+        const personalScores = {
+            text: 0,
+            audio: 0,
+            video: 0
+        };
 
         Object.entries(participant.answers)
             .forEach(([id, answer]) => {
@@ -1026,81 +1122,403 @@ function calculateResults() {
                     participant.group
                 );
 
-                const s = stats[modality];
+                const truth = answerKey[id];
 
-                s.total++;
+                const correct =
+                    answer.judgment === truth;
 
-                s.confidence += answer.confidence;
+                update(stats[modality], answer, truth);
 
-                if (answer.judgment === answerKey[id]) {
-                    s.correct++;
+                update(overall, answer, truth);
+
+                update(speechStats[id], answer, truth);
+
+                confidenceStats[answer.confidence].total++;
+
+                if (correct) {
+
+                    personalScores[modality]++;
+
+                    confidenceStats[
+                        answer.confidence
+                    ].correct++;
                 }
             });
+
+        if (personalScores.video > personalScores.text) {
+
+            comparison.videoBetter++;
+
+        } else if (
+            personalScores.text > personalScores.video
+        ) {
+
+            comparison.textBetter++;
+
+        } else {
+
+            comparison.equal++;
+        }
     });
 
-    let total = 0;
-    let correct = 0;
+    $("accuracy").textContent = percentage(
+        overall.correct,
+        overall.total
+    );
 
-    $("results").innerHTML = modalities.map(modality => {
+    // =====================================
+    // ACCURACY BY MODALITY
+    // =====================================
+
+    let html = modalities.map(modality => {
 
         const s = stats[modality];
 
         const accuracy = s.total
-            ? (s.correct / s.total) * 100
-            : null;
-
-        const confidence = s.total
-            ? (s.confidence / s.total).toFixed(2)
-            : "—";
-
-        const benchmark = originalResults[modality];
-
-        total += s.total;
-        correct += s.correct;
+            ? s.correct / s.total * 100
+            : 0;
 
         return `
 
             <h3>${labels[modality]}</h3>
 
             Classroom:
-            ${accuracy === null
-                ? "—"
-                : accuracy.toFixed(1) + "%"}
+            ${percentage(s.correct, s.total)}
 
             <div class="bar">
                 <div class="bar-fill"
-                     style="width:${accuracy || 0}%">
+                    style="width:${accuracy}%">
                 </div>
             </div>
 
-            Original research: ${benchmark}%
+            Original research:
+            ${originalResults[modality]}%
 
             <div class="bar">
                 <div class="bar-fill original"
-                     style="width:${benchmark}%">
+                    style="width:${originalResults[modality]}%">
                 </div>
             </div>
 
             <p class="muted">
-                ${s.total} judgments ·
-                Average confidence: ${confidence}/5
+                Judgments: ${s.total}<br>
+                Average confidence:
+                ${average(s.confidence, s.total)}/5
             </p>
 
-            <hr>
         `;
-
     }).join("");
 
-    $("accuracy").textContent = total
-        ? ((correct / total) * 100).toFixed(1) + "%"
-        : "—";
+    // =====================================
+    // AUTHENTIC VS FABRICATED
+    // =====================================
+
+    html += `
+
+        <hr>
+
+        <h2>Authentic vs. Fabricated Detection</h2>
+
+        <div class="table-wrapper">
+            <table class="results-table">
+
+                <thead>
+                    <tr>
+                        <th>Modality</th>
+                        <th>Authentic</th>
+                        <th>Fabricated</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    ${modalities.map(modality => {
+
+                        const s = stats[modality];
+
+                        return `
+                            <tr>
+                                <td>${labels[modality]}</td>
+                                <td>
+                                    ${percentage(
+                                        s.tn, s.tn + s.fp
+                                    )}
+                                </td>
+                                <td>
+                                    ${percentage(
+                                        s.tp, s.tp + s.fn
+                                    )}
+                                </td>
+                            </tr>
+                        `;
+                    }).join("")}
+
+                </tbody>
+            </table>
+        </div>
+    `;
+
+    // =====================================
+    // CONFUSION MATRIX
+    // =====================================
+
+    html += `
+
+        <hr>
+
+        <h2>Confusion Matrix</h2>
+
+        <div class="table-wrapper">
+            <table class="results-table">
+
+                <tr>
+                    <th>Ground truth</th>
+                    <th>Answered Real</th>
+                    <th>Answered Fake</th>
+                </tr>
+
+                <tr>
+                    <th>Authentic</th>
+
+                    <td class="correct-cell">
+                        ${overall.tn}
+                        <br><small>True Negative</small>
+                    </td>
+
+                    <td class="incorrect-cell">
+                        ${overall.fp}
+                        <br><small>False Positive</small>
+                    </td>
+                </tr>
+
+                <tr>
+                    <th>Fabricated</th>
+
+                    <td class="incorrect-cell">
+                        ${overall.fn}
+                        <br><small>False Negative</small>
+                    </td>
+
+                    <td class="correct-cell">
+                        ${overall.tp}
+                        <br><small>True Positive</small>
+                    </td>
+                </tr>
+
+            </table>
+        </div>
+
+        <p>
+            False positive rate:
+            ${percentage(
+                overall.fp,
+                overall.fp + overall.tn
+            )}
+        </p>
+
+        <p>
+            False negative rate:
+            ${percentage(
+                overall.fn,
+                overall.fn + overall.tp
+            )}
+        </p>
+    `;
+
+    // =====================================
+    // CONFIDENCE ANALYSIS
+    // =====================================
+
+    html += `
+
+        <hr>
+
+        <h2>Confidence vs. Correctness</h2>
+
+        <div class="statistics">
+
+            <div class="stat">
+
+                <div class="number">
+                    ${average(
+                        overall.correctConfidence,
+                        overall.correct
+                    )}
+                </div>
+
+                Confidence when correct
+
+            </div>
+
+            <div class="stat">
+
+                <div class="number">
+                    ${average(
+                        overall.incorrectConfidence,
+                        overall.total - overall.correct
+                    )}
+                </div>
+
+                Confidence when incorrect
+
+            </div>
+
+            <div class="stat">
+
+                <div class="number">
+                    ${percentage(
+                        overall.highConfidenceErrors,
+                        overall.highConfidenceTotal
+                    )}
+                </div>
+
+                High-confidence error rate
+
+            </div>
+
+        </div>
+
+        <h3>Accuracy by Confidence Rating</h3>
+
+        ${Object.entries(confidenceStats)
+            .map(([rating, s]) => {
+
+                const accuracy = s.total
+                    ? s.correct / s.total * 100
+                    : 0;
+
+                return `
+
+                    <p>
+                        Confidence ${rating}/5:
+                        ${percentage(s.correct, s.total)}
+                        (${s.total} judgments)
+                    </p>
+
+                    <div class="bar">
+                        <div class="bar-fill"
+                            style="width:${accuracy}%">
+                        </div>
+                    </div>
+
+                `;
+            }).join("")}
+    `;
+
+    // =====================================
+    // ACCURACY PER SPEECH
+    // =====================================
+
+    html += `
+
+        <hr>
+
+        <h2>Accuracy by Individual Speech</h2>
+
+        <div class="table-wrapper">
+            <table class="results-table">
+
+                <tr>
+                    <th>Speech</th>
+                    <th>Correct / Total</th>
+                    <th>Accuracy</th>
+                    <th>Confidence</th>
+                </tr>
+
+                ${ids.map(id => {
+
+                    const s = speechStats[id];
+
+                    return `
+
+                        <tr>
+
+                            <td>${id.toUpperCase()}</td>
+
+                            <td>
+                                ${s.correct}/${s.total}
+                            </td>
+
+                            <td>
+                                ${percentage(
+                                    s.correct, s.total
+                                )}
+                            </td>
+
+                            <td>
+                                ${average(
+                                    s.confidence, s.total
+                                )}/5
+                            </td>
+
+                        </tr>
+
+                    `;
+                }).join("")}
+
+            </table>
+        </div>
+    `;
+
+    // =====================================
+    // WITHIN-PARTICIPANT COMPARISON
+    // =====================================
+
+    html += `
+
+        <hr>
+
+        <h2>Video vs. Text Performance</h2>
+
+        <div class="statistics">
+
+            <div class="stat">
+
+                <div class="number">
+                    ${comparison.videoBetter}
+                </div>
+
+                Better with video
+
+            </div>
+
+            <div class="stat">
+
+                <div class="number">
+                    ${comparison.equal}
+                </div>
+
+                Equal performance
+
+            </div>
+
+            <div class="stat">
+
+                <div class="number">
+                    ${comparison.textBetter}
+                </div>
+
+                Better with text
+
+            </div>
+
+        </div>
+
+        <p class="muted">
+            Descriptive classroom results.
+            The sample size is small and the
+            comparison is not a statistical
+            significance test.
+        </p>
+    `;
+
+    $("results").innerHTML = html;
 
     $("groups").textContent =
         "Group A: " + groupCounts[0] +
         " | Group B: " + groupCounts[1] +
         " | Group C: " + groupCounts[2];
 }
-
 
 // ============================================
 // ADMIN: EXPORT DATA
