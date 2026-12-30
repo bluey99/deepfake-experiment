@@ -194,6 +194,45 @@ input:not([type="radio"]), select {
         padding: 18px;
     }
 
+    .table-wrapper {
+    overflow-x: auto;
+}
+
+.results-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 20px 0;
+    text-align: center;
+}
+
+.results-table th,
+.results-table td {
+    border: 1px solid var(--border);
+    padding: 15px;
+}
+
+.results-table th {
+    background: var(--background);
+}
+
+.correct-cell {
+    background: #173d39;
+    color: #36b99a;
+    font-weight: bold;
+}
+
+.incorrect-cell {
+    background: #402523;
+    color: #e76f51;
+    font-weight: bold;
+}
+
+hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 35px 0;
+}
+
     header {
         font-size: 12px;
     }
